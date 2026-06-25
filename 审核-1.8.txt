@@ -1,0 +1,76 @@
+// ==UserScript==
+// @name         审核
+// @namespace    http://tampermonkey.net/
+// @version      1.8
+// @description  强制触发 input 和 change 事件，确保网页感知到数据变化
+// @author       Gemini
+// @match        https://adminpg.sdftest.cfd/*
+// @grant        none
+// ==/UserScript==
+
+(function() {
+    'use strict';
+
+    const btn = document.createElement('button');
+    btn.innerHTML = '⚡ ';
+    btn.style.cssText = `
+        position: fixed; top: 20px; right:20px;
+        z-index: 20000; padding: 12px 25px; background-color: #52c41a;
+        color: white; border: none; border-radius: 4px; font-weight: bold;
+        cursor: pointer; box-shadow: 0 4px 12px rgba(82,196,26,0.4);
+    `;
+    document.body.appendChild(btn);
+
+    const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+    btn.onclick = async function() {
+        const rows = document.querySelectorAll('.vxe-body--row');
+        if (rows.length === 0) return alert('未找到数据');
+
+        btn.disabled = true;
+        btn.innerHTML = '...';
+
+        for (let i = 0; i < rows.length; i++) {
+            const row = rows[i];
+            const selector = row.querySelector('[colid="col_24"] .ant-select-selector');
+
+            if (selector) {
+                row.scrollIntoView({ block: 'center' });
+
+                // 1. 模拟鼠标按下展开
+                selector.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+                await sleep(150);
+
+                // 2. 寻找选项并强制点击
+                const options = document.querySelectorAll('.ant-select-item-option-content');
+                const target = Array.from(options).find(opt => opt.innerText.trim() === '审核失败');
+
+                if (target) {
+                    // 核心修改：在点击前后手动触发各种可能需要的网页事件
+                    target.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }));
+                    target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+                    target.click();
+                    target.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+
+                    // 3. 重要：通知网页“值已改变”
+                    const hiddenInput = row.querySelector('[colid="col_24"] input');
+                    if (hiddenInput) {
+                        hiddenInput.value = '审核失败'; // 这里可能需要根据后台实际值（如数字ID）修改
+                        hiddenInput.dispatchEvent(new Event('input', { bubbles: true }));
+                        hiddenInput.dispatchEvent(new Event('change', { bubbles: true }));
+                    }
+                }
+            }
+            // 每行处理完后点击一下空白处，强制触发网页的“保存当前行数据”逻辑
+            if (i % 2 === 0) {
+                await sleep(50);
+                document.body.click();
+            }
+            await sleep(150);
+        }
+
+        btn.disabled = false;
+        btn.innerHTML = '⚡';
+        alert('处理完成！。');
+    };
+})();
